@@ -1,0 +1,5 @@
+Types: deb
+URIs: https://sirr-os.github.io/apt
+Suites: trixie
+Components: main
+Signed-By: /usr/share/keyrings/sirros-archive-keyring.gpg

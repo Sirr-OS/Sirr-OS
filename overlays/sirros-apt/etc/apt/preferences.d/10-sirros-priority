@@ -1,0 +1,3 @@
+Package: *
+Pin: release o=sirrOS
+Pin-Priority: 800

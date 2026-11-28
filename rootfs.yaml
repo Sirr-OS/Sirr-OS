@@ -45,6 +45,16 @@ actions:
     chroot: true
     script: scripts/setup-apt.sh {{ $debian_suite }} {{ $suite }}
 
+  - action: overlay
+    description: Setup SirrOS apt repository (signed with the SirrOS archive key)
+    source: overlays/sirros-apt/
+    destination: /
+
+  - action: run
+    description: Refresh package lists with the SirrOS repository
+    chroot: true
+    command: apt-get update
+
 {{ if eq $nonfree "true" }}
   - action: run
     description: Enable non-free-firmware repos

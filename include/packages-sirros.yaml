@@ -3,26 +3,18 @@
 architecture: {{ $architecture }}
 
 actions:
-  - action: run
-    chroot: true
-    command: |
-      # Pinned SHA-256: the build fails if the release asset changes
-      set -e
-      wget -q -O /tmp/plymouth-theme-sirros_1.1_all.deb https://github.com/Sirr-OS/plymouth-theme-sirros/releases/download/main/plymouth-theme-sirros_1.1_all.deb
-      echo "ebb05182849d7fec379f2d7927f9b4c9db2e45e1f9debe467cedef7c664e5e07  /tmp/plymouth-theme-sirros_1.1_all.deb" | sha256sum -c -
-      dpkg -i /tmp/plymouth-theme-sirros_1.1_all.deb
-      rm -f /tmp/plymouth-theme-sirros_1.1_all.deb
-      plymouth-set-default-theme -R sirros
+  # SirrOS packages from the signed SirrOS apt repository (configured in rootfs.yaml)
+  - action: apt
+    description: Install SirrOS boot and desktop themes
+    recommends: false
+    packages:
+      - plymouth-theme-sirros
+      - sirros-theme
 
   - action: run
     chroot: true
-    command: |
-      # Pinned SHA-256: the build fails if the release asset changes
-      set -e
-      wget -q -O /tmp/theme-sirros-v1.0.0.deb https://github.com/Sirr-OS/sirros-theme/releases/download/latest/theme-sirros-v1.0.0.deb
-      echo "2fc96155805a1cb4940cfca70d8c73c5b101f626639267dc5bb9c2499a294e61  /tmp/theme-sirros-v1.0.0.deb" | sha256sum -c -
-      dpkg -i /tmp/theme-sirros-v1.0.0.deb
-      rm -f /tmp/theme-sirros-v1.0.0.deb
+    description: Set SirrOS as default Plymouth theme
+    command: plymouth-set-default-theme -R sirros
 
   - action: run
     chroot: true
