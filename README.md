@@ -1,57 +1,106 @@
 # SirrOS
 [![Open Source Love](https://badges.frapsoft.com/os/v1/open-source.svg?v=102)](https://github.com/commander-z3r0?tab=repositories)
 
-**[SirrOS](https://sirr-os.github.io/)** is a privacy-focused Linux distribution based on Mobian, designed for users who value privacy, anonymity, and digital freedom on mobile devices. Sirr — meaning "secret" in Arabic — enhances Mobian's core with additional tools tailored for secure and anonymous online communication. It aims at activists, privacy advocates, journalists, and all users who demand privacy on their devices.
+**[SirrOS](https://sirr-os.github.io/)** is a privacy-focused Linux distribution for mobile devices, based on Mobian (Debian 13 "trixie"). *Sirr* means "secret" in Arabic. SirrOS hardens Mobian out of the box and adds tools for secure, anonymous communication, aimed at activists, journalists, privacy advocates and anyone who wants control over their phone.
+
+## Highlights
+
+- **Private by default networking**: randomized MAC addresses, no hostname sent over DHCP, no connectivity checks, and all DNS forced through `dnscrypt-proxy`.
+- **Firewall enabled**: `nftables` with a restrictive default policy.
+- **Full disk encryption**: LUKS with an easy passphrase manager ([SirrLuks](https://github.com/Sirr-OS/sirrluks)).
+- **Anti-coercion**: [duress PIN for Phosh](https://github.com/Sirr-OS/phosh-pam-duress/), which unlocks normally while silently running a protective action.
+- **Tor everywhere**: Carburetor, torsocks, proxychains and OnionShare.
+- **Signed package repository**: SirrOS packages are delivered from a GPG-signed apt repository and receive updates through `apt upgrade`.
 
 ## Included Tools
 
-| Tool           | Purpose                                    |
-|----------------|--------------------------------------------|
-| Carburetor     | Anonymous web browsing and routing         |
-| torsocks       | Redirect applications through Tor          |
-| dnscrypt-proxy | Encrypt and secure DNS queries             |
-| proxychains    | Force any TCP connection through proxy (Tor, SOCKS, etc.) |
-| macchanger     | Spoof MAC address                           |
-| seahorse      | GUI for managing encryption keys and passwords |
-| cryptsetup    | Disk encryption management (LUKS)           |
-| thunderbird   | Email client with encryption support        |
-| gnupg         | Encryption, signing, and key management      |
-| mat2          | Remove metadata from files                    |
-| onionshare    | Anonymous file sharing via Tor                |
+| Tool           | Purpose |
+|----------------|---------|
+| Carburetor     | Tor connection manager for Phosh |
+| torsocks       | Redirect applications through Tor |
+| proxychains    | Force any TCP connection through a proxy (Tor, SOCKS, etc.) |
+| onionshare     | Anonymous file sharing over Tor |
+| dnscrypt-proxy | Encrypted DNS, set as the system resolver |
+| nftables       | Firewall |
+| macchanger     | Manual MAC address spoofing |
+| LibreWolf      | Privacy-hardened web browser |
+| KeePassXC      | Offline password manager |
+| seahorse       | GUI for encryption keys and passwords |
+| gnupg          | Encryption, signing and key management |
+| cryptsetup     | Disk encryption management (LUKS) |
+| thunderbird    | Email client with OpenPGP support |
+| mat2           | Remove metadata from files |
+| gtkhash        | Verify file checksums |
+
+### SirrOS packages
+
+| Package | Purpose |
+|---------|---------|
+| [sirrluks](https://github.com/Sirr-OS/sirrluks) | Change the disk encryption passphrase |
+| [sirrat](https://github.com/Sirr-OS/sirrat) | Modem management through AT commands |
+| [phosh-pam-duress](https://github.com/Sirr-OS/phosh-pam-duress/) | Duress PIN support in Phosh |
+| [privacy-conf](https://github.com/Sirr-OS/privacy-conf) | DNS and network privacy defaults |
+| sirros-theme, plymouth-theme-sirros | SirrOS look and boot splash |
+
+## Package Repository
+
+SirrOS ships its own signed apt repository at **https://sirr-os.github.io/apt**. It is preconfigured in the image, so no setup is needed.
+
+To use it on an existing Mobian/Debian trixie arm64 system:
+
+```sh
+curl -fsSL https://sirr-os.github.io/apt/sirros.asc | sudo gpg --dearmor -o /usr/share/keyrings/sirros-archive-keyring.gpg
+echo "deb [signed-by=/usr/share/keyrings/sirros-archive-keyring.gpg] https://sirr-os.github.io/apt trixie main" | sudo tee /etc/apt/sources.list.d/sirros.list
+sudo apt update
+```
+
+Signing key fingerprint:
+
+```
+7948 F31A 32D0 B533 365A  34B9 AFA6 B50E FDFA C8D3
+```
+
+Always check the fingerprint before trusting the key.
+
+## Installation
+
+1. Download the latest SirrOS image from the [official website](https://sirr-os.github.io/).
+2. Flash it to your device's eMMC or an SD card with `dd` or Etcher.
+3. Boot the device and follow the two-boot method.
+4. **Set the date and time** in Settings > System > Date & Time. DNSCrypt needs a correct clock.
+5. **Restart DNSCrypt-proxy**: `sudo systemctl restart dnscrypt-proxy`, then check with `ping debian.org`.
+6. Enjoy a privacy-centered mobile experience.
 
 ## Roadmap
 
 ### Completed
 
 - [x] Initial release based on Mobian
-- [x] Set up GitHub Pages for the project
-- [x] Configure GitHub Actions to compile images and upload them to Gofile
-- [x] Integration of core privacy tools (Carburetor, torsocks, dnscrypt-proxy, proxychains, etc.)
+- [x] GitHub Pages website
+- [x] GitHub Actions to build images
+- [x] Core privacy tools (Carburetor, torsocks, dnscrypt-proxy, proxychains, etc.)
 - [x] Disk encryption support (cryptsetup/LUKS)
-- [x] Set dnscrypt-proxy as the system’s default DNS resolver
-- [X] Add package to manage [LUKS passphrases](https://github.com/Sirr-OS/sirrluks)
-- [x] Add package to manage [AT commands](https://github.com/Sirr-OS/sirrat)
-- [x] Add package to enable [duress PIN support in Phosh](https://github.com/Sirr-OS/phosh-pam-duress/)
+- [x] dnscrypt-proxy as the default system resolver
+- [x] Network privacy defaults (MAC randomization, no DHCP hostname, no connectivity check)
+- [x] nftables firewall enabled by default
+- [x] [LUKS passphrase manager](https://github.com/Sirr-OS/sirrluks)
+- [x] [AT command manager](https://github.com/Sirr-OS/sirrat)
+- [x] [Duress PIN support in Phosh](https://github.com/Sirr-OS/phosh-pam-duress/)
+- [x] Signed SirrOS apt repository
 
 ### In Progress
-- [ ] Add browser hardening profiles
+
+- [ ] Signed image releases (checksums signed with the SirrOS key)
+- [ ] Automatic security updates (`unattended-upgrades`)
+- [ ] Hardened default system settings (sysctl, AppArmor)
+- [ ] Authenticated time sync (NTS)
+- [ ] Browser hardening profiles
 - [ ] GUI helper for DNSCrypt-proxy status
-- [ ] Sirr OS hardened kernel builds
-- [ ] Hardened default system settings
-
-## Installation
-
-1. Download the latest SirrOS image from the [official repository](https://sirr-os.github.io/).
-2. Flash it to your supported device(EMMC or SD card using tools like `dd` or Etcher.
-3. Boot the device and follow the two-boot methode.
-4. **Set date/time graphically**: Go to Settings > System > Date & Time.
-5. **Restart DNSCrypt-proxy**: Open terminal and run ``sudo systemctl restart dnscrypt-proxy``. Verify with ping google.com
-6. Enjoy a privacy-centered mobile experience.
-
+- [ ] SirrOS hardened kernel builds
 
 ## Contributing
 
-Contributions, bug reports, and feature requests are welcome. Please fork the repository, make your changes, and open a pull request.
+Contributions, bug reports and feature requests are welcome. Fork the repository, make your changes and open a pull request.
 
 ## License
 
