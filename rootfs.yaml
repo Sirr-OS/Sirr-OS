@@ -149,6 +149,40 @@ actions:
     chroot: true
     command: systemctl enable nftables.service
 
+  # Authenticated time. chrony with NTS replaces systemd-timesyncd (apt
+  # removes it), and fake-hwclock keeps the last known time across a
+  # battery drain, so dnscrypt-proxy no longer needs a manual clock fix.
+  - action: apt
+    description: Install chrony (NTS time sync) and fake-hwclock
+    recommends: false
+    packages:
+      - chrony
+      - fake-hwclock
+
+  # Applied after the packages so chrony.conf replaces the Debian default
+  # (unauthenticated NTP pool and DHCP-provided servers).
+  - action: overlay
+    description: Authenticated time (NTS servers, dnscrypt-proxy after time sync, hourly clock save)
+    source: overlays/nts-time/
+    destination: /
+
+  - action: run
+    description: Pin NTS server addresses in /etc/hosts and enable the time services
+    chroot: true
+    command: |
+      set -e
+      chmod 0755 /usr/local/sbin/sirros-nts-hosts /usr/local/sbin/sirros-dnscrypt-after-sync
+      # Keep the plaintext NTP client from coming back with a later install.
+      systemctl mask systemd-timesyncd.service
+      systemctl enable chrony.service fake-hwclock.service \
+        sirros-dnscrypt-after-sync.service \
+        sirros-fake-hwclock-save.timer sirros-nts-hosts.timer
+      # Resolve the NTS servers with the build host's DNS. Fails the build
+      # if none of them resolves.
+      /usr/local/sbin/sirros-nts-hosts
+      # First boot starts at the build time at the latest, never at 1970.
+      fake-hwclock save force
+
   - action: recipe
     recipe: include/packages-sirros.yaml
 

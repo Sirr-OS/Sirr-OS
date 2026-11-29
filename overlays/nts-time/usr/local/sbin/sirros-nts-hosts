@@ -1,0 +1,78 @@
+#!/bin/sh
+# Pin the addresses of the NTS servers in /etc/hosts, so chrony can reach
+# them without DNS. DNS needs dnscrypt-proxy and dnscrypt-proxy needs a
+# correct clock, so resolving these names through DNS at boot would be
+# circular.
+#
+# This is safe because NTS checks each server's TLS certificate: a stale
+# or wrong address can make a server unreachable, but it cannot make chrony
+# accept time from anyone else.
+#
+# Run at build time (build host DNS) and weekly by sirros-nts-hosts.timer
+# (through dnscrypt-proxy). A name that does not resolve keeps its old
+# addresses. Run it by hand after editing the NTS sources file.
+set -eu
+
+SOURCES=/etc/chrony/sources.d/sirros-nts.sources
+HOSTS=/etc/hosts
+BEGIN='# BEGIN sirros-nts'
+END='# END sirros-nts'
+
+if [ "$(id -u)" -ne 0 ]; then
+    echo "sirros-nts-hosts: must run as root" >&2
+    exit 1
+fi
+
+# Every "server <name> ... nts" line in the sources file.
+names=$(awk '$1 == "server" && / nts( |$)/ { print $2 }' "$SOURCES")
+[ -n "$names" ] || { echo "sirros-nts-hosts: no NTS servers in $SOURCES" >&2; exit 1; }
+
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+
+# Current hosts file without our block, and the old block on its own.
+sed "/^$BEGIN\$/,/^$END\$/d" "$HOSTS" > "$tmp/base"
+sed -n "/^$BEGIN\$/,/^$END\$/p" "$HOSTS" > "$tmp/old"
+
+# Resolve one name through DNS, ignoring the pinned entries: if a block is
+# already present, look the name up in a private mount namespace where
+# /etc/hosts is the copy without our block.
+lookup() {
+    if [ -s "$tmp/old" ]; then
+        unshare --mount sh -c 'mount --bind "$1" /etc/hosts && getent ahosts "$2"' \
+            sh "$tmp/base" "$1" || true
+    else
+        getent ahosts "$1" || true
+    fi
+}
+
+: > "$tmp/entries"
+resolved=0
+for name in $names; do
+    addrs=$(lookup "$name" | awk '$2 == "STREAM" { print $1 }' | sort -u)
+    if [ -n "$addrs" ]; then
+        for a in $addrs; do printf '%s %s\n' "$a" "$name" >> "$tmp/entries"; done
+        resolved=$((resolved + 1))
+    else
+        echo "sirros-nts-hosts: could not resolve $name, keeping old entries" >&2
+        awk -v n="$name" '$1 !~ /^#/ && $2 == n' "$tmp/old" >> "$tmp/entries"
+    fi
+done
+
+if [ ! -s "$tmp/entries" ]; then
+    echo "sirros-nts-hosts: no addresses at all, /etc/hosts left unchanged" >&2
+    exit 1
+fi
+
+{
+    cat "$tmp/base"
+    echo "$BEGIN"
+    echo "# NTS time servers for chrony, managed by sirros-nts-hosts. Do not edit."
+    echo "# Updated $(date -u '+%Y-%m-%d %H:%M UTC')"
+    cat "$tmp/entries"
+    echo "$END"
+} > "$tmp/new"
+
+install -m 0644 "$tmp/new" /etc/.hosts.sirros-nts
+mv -f /etc/.hosts.sirros-nts "$HOSTS"
+echo "sirros-nts-hosts: $resolved of $(echo "$names" | wc -w) servers resolved"

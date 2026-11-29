@@ -1,0 +1,24 @@
+#!/bin/sh
+# dnscrypt-proxy waits for chrony-wait.service before it starts, but
+# chrony-wait gives up after 30 s (for example when there is no network at
+# boot). dnscrypt-proxy then starts with the time saved by fake-hwclock,
+# which may be too far off for the resolver certificates.
+#
+# This waits for chrony's first authenticated sync, however long it takes,
+# and restarts dnscrypt-proxy if it started before that sync. It replaces
+# the manual "set the time, then restart dnscrypt-proxy" step.
+set -u
+
+# Poll chronyd every 10 s, with no limit, until the remaining correction is
+# under 1 s.
+chronyc waitsync 0 1 0 10 >/dev/null || exit 0
+
+# chrony-wait.service is only active if it saw the sync in time, which
+# means dnscrypt-proxy already started with the correct clock.
+if systemctl is-active --quiet chrony-wait.service; then
+    exit 0
+fi
+
+# Only acts if dnscrypt-proxy is running.
+systemctl try-restart dnscrypt-proxy.service
+echo "Clock synchronised with NTS, dnscrypt-proxy restarted"

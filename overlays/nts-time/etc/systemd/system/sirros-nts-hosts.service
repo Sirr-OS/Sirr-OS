@@ -1,0 +1,11 @@
+[Unit]
+Description=Refresh the NTS server addresses pinned in /etc/hosts
+Documentation=file:/usr/local/sbin/sirros-nts-hosts
+After=network-online.target nss-lookup.target dnscrypt-proxy.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/sirros-nts-hosts
+PrivateTmp=yes
+ProtectHome=yes
+NoNewPrivileges=yes

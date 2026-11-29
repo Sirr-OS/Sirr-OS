@@ -12,6 +12,7 @@
 - **Tor everywhere**: Carburetor, torsocks, proxychains and OnionShare.
 - **Signed package repository**: SirrOS packages are delivered from a GPG-signed apt repository. The repository is pinned only for SirrOS's own packages, so it can never replace Debian or Mobian packages.
 - **Automatic security updates**: `unattended-upgrades` installs Debian security, Debian, Mobian and SirrOS updates every day, over HTTPS, only while the phone is charging.
+- **Authenticated time**: `chrony` syncs the clock only from NTS servers (cryptographically authenticated NTP), so nobody on the network can move your clock. `fake-hwclock` keeps the last known time after a battery drain, and DNSCrypt waits for the correct time, so there is nothing to fix by hand.
 
 ## Included Tools
 
@@ -34,6 +35,8 @@
 | gtkhash        | Verify file checksums |
 | unattended-upgrades | Automatic daily security updates |
 | apt-listchanges | Show changelogs of upgraded packages |
+| chrony         | Authenticated time sync (NTS) |
+| fake-hwclock   | Keep the last known time across reboots and battery drains |
 
 ### SirrOS packages
 
@@ -82,15 +85,31 @@ cat /var/log/unattended-upgrades/unattended-upgrades.log
 sudo apt update && sudo apt upgrade        # upgrade manually at any time
 ```
 
+## Time Sync
+
+A correct clock matters for privacy: TLS and DNSCrypt certificates are only valid within a time window, so a wrong clock breaks encrypted DNS, and a clock an attacker can move lets expired certificates pass. SirrOS handles this on its own:
+
+- **NTS only**: `chrony` uses Network Time Security servers from several independent operators (Cloudflare, Netnod, PTB, SIDN Labs, System76). Every time source must authenticate, at least two must agree, and NTP servers announced by DHCP are ignored. The plaintext `systemd-timesyncd` is removed.
+- **No DNS needed for time**: the NTS servers' addresses are pinned in `/etc/hosts` and refreshed weekly over DNSCrypt. NTS still checks each server's TLS certificate, so a stale address can only make a server unreachable, never fake the time.
+- **Survives an empty battery**: `fake-hwclock` saves the time every hour and at shutdown, so the phone boots near the right time instead of 1970. Until the first sync, only the certificate date check is skipped; certificate signatures are always verified.
+- **DNSCrypt waits for the clock**: `dnscrypt-proxy` starts after the first authenticated sync, and is restarted automatically if the network only comes up later.
+
+Useful commands:
+
+```sh
+timedatectl                 # "System clock synchronized: yes"
+chronyc sources             # NTS servers in use
+chronyc -N authdata         # NTS status of each server
+```
+
 ## Installation
 
 1. Download the latest SirrOS image and its `.sha256` file from the [official website](https://sirr-os.github.io/). Images are hosted on GoFile because they are larger than GitHub's 2 GB release limit.
 2. Verify the download: `sha256sum -c <image>.sha256`. Signed checksums on GitHub Releases are on the roadmap.
 3. Flash it to your device's eMMC or an SD card with `dd` or Etcher.
 4. Boot the device and follow the two-boot method.
-5. **Set the date and time** in Settings > System > Date & Time. DNSCrypt needs a correct clock.
-6. **Restart DNSCrypt-proxy**: `sudo systemctl restart dnscrypt-proxy`, then check with `ping debian.org`.
-7. Enjoy a privacy-centered mobile experience.
+5. Connect to a network. The clock is set automatically with authenticated time (NTS), and DNSCrypt starts once the time is correct.
+6. Enjoy a privacy-centered mobile experience.
 
 ## Roadmap
 
@@ -110,12 +129,12 @@ sudo apt update && sudo apt upgrade        # upgrade manually at any time
 - [x] Signed SirrOS apt repository
 - [x] Automatic security updates (`unattended-upgrades`)
 - [x] HTTPS for all Debian package sources
+- [x] Authenticated time sync (NTS)
 
 ### In Progress
 
 - [ ] Signed image releases (SHA256SUMS signed with the SirrOS key, published on GitHub Releases)
 - [ ] Hardened default system settings (sysctl, AppArmor)
-- [ ] Authenticated time sync (NTS)
 - [ ] Browser hardening profiles
 - [ ] GUI helper for DNSCrypt-proxy status
 - [ ] SirrOS hardened kernel builds

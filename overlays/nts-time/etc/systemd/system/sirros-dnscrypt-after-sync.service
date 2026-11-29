@@ -1,0 +1,16 @@
+[Unit]
+Description=Restart dnscrypt-proxy after the first authenticated time sync
+Documentation=file:/usr/local/sbin/sirros-dnscrypt-after-sync
+Requires=chrony.service
+After=chrony.service
+
+[Service]
+# Long running (waits for the first sync), so boot does not wait for it.
+Type=exec
+ExecStart=/usr/local/sbin/sirros-dnscrypt-after-sync
+NoNewPrivileges=yes
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

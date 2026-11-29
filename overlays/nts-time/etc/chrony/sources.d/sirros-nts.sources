@@ -1,0 +1,17 @@
+# sirrOS NTS time servers, from several independent operators so that no
+# single provider controls the clock (chrony.conf requires two to agree).
+#
+# Every name here is also pinned in /etc/hosts. After editing this file,
+# run "sudo sirros-nts-hosts" and then "sudo chronyc reload sources".
+
+# Cloudflare (anycast)
+server time.cloudflare.com iburst nts
+# Netnod, Sweden
+server nts.netnod.se iburst nts
+# PTB (German national metrology institute)
+server ptbtime1.ptb.de iburst nts
+server ptbtime2.ptb.de iburst nts
+# SIDN Labs, Netherlands
+server nts.time.nl iburst nts
+# System76, USA
+server ohio.time.system76.com iburst nts
