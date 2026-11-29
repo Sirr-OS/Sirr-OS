@@ -62,6 +62,33 @@ actions:
     script: scripts/setup-apt-nonfree.sh true
 {{ end }}
 
+  - action: run
+    description: Use HTTPS for the Debian archive and make sure Debian security is enabled
+    chroot: true
+    command: |
+      set -e
+      # debootstrap runs before ca-certificates exists in the chroot, so the
+      # initial mirror stays on HTTP. Switch every Debian source to HTTPS now
+      # that ca-certificates is installed (packages stay GPG-verified either way).
+      for f in /etc/apt/sources.list /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources; do
+        [ -f "$f" ] || continue
+        sed -i \
+          -e 's#http://deb\.debian\.org/#https://deb.debian.org/#g' \
+          -e 's#http://security\.debian\.org/#https://security.debian.org/#g' \
+          "$f"
+      done
+      # Add the Debian security archive if no earlier step configured it.
+      if ! grep -rqs -e 'security\.debian\.org' -e 'debian-security' /etc/apt/sources.list /etc/apt/sources.list.d/; then
+        cat > /etc/apt/sources.list.d/debian-security.sources <<EOF
+      Types: deb
+      URIs: https://security.debian.org/debian-security
+      Suites: {{ $debian_suite }}-security
+      Components: main{{ if eq $contrib "true" }} contrib{{ end }}{{ if eq $nonfree "true" }} non-free-firmware{{ end }}
+      Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
+      EOF
+      fi
+      apt-get update
+
   - action: recipe
     recipe: include/packages-base.yaml
     variables:
@@ -129,6 +156,20 @@ actions:
     description: Removes the expiration date from the _greetd user account (Try to fix temporaly)
     chroot: true
     command: chage -E -1 _greetd
+
+  - action: apt
+    description: Install automatic security updates
+    recommends: false
+    packages:
+      - unattended-upgrades
+      - apt-listchanges
+
+  # Applied after the packages so these files replace the defaults that the
+  # unattended-upgrades postinst writes.
+  - action: overlay
+    description: Configure unattended-upgrades (daily, AC power only, no auto reboot)
+    source: overlays/unattended-upgrades/
+    destination: /
 
   - action: pack
     file: {{ $rootfs }}

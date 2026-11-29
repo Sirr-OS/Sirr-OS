@@ -10,7 +10,8 @@
 - **Full disk encryption**: LUKS with an easy passphrase manager ([SirrLuks](https://github.com/Sirr-OS/sirrluks)).
 - **Anti-coercion**: [duress PIN for Phosh](https://github.com/Sirr-OS/phosh-pam-duress/), which unlocks normally while silently running a protective action.
 - **Tor everywhere**: Carburetor, torsocks, proxychains and OnionShare.
-- **Signed package repository**: SirrOS packages are delivered from a GPG-signed apt repository and receive updates through `apt upgrade`.
+- **Signed package repository**: SirrOS packages are delivered from a GPG-signed apt repository. The repository is pinned only for SirrOS's own packages, so it can never replace Debian or Mobian packages.
+- **Automatic security updates**: `unattended-upgrades` installs Debian security, Debian, Mobian and SirrOS updates every day, over HTTPS, only while the phone is charging.
 
 ## Included Tools
 
@@ -31,6 +32,8 @@
 | thunderbird    | Email client with OpenPGP support |
 | mat2           | Remove metadata from files |
 | gtkhash        | Verify file checksums |
+| unattended-upgrades | Automatic daily security updates |
+| apt-listchanges | Show changelogs of upgraded packages |
 
 ### SirrOS packages
 
@@ -62,14 +65,32 @@ Signing key fingerprint:
 
 Always check the fingerprint before trusting the key.
 
+## Updates
+
+SirrOS keeps itself up to date with `unattended-upgrades`:
+
+- **Daily**: package lists are refreshed and updates are installed once a day. The package cache is cleaned every 7 days.
+- **Trusted sources only**: Debian security, Debian `trixie`, Mobian and the SirrOS repository. All Debian sources use HTTPS.
+- **Only on charger**: updates run only while the phone is charging, so a low battery never interrupts an upgrade.
+- **No automatic reboot**: the disk is encrypted with LUKS, so the phone never restarts on its own. Restart it yourself after kernel updates.
+
+Useful commands:
+
+```sh
+sudo unattended-upgrade --dry-run --debug   # see what would be upgraded
+cat /var/log/unattended-upgrades/unattended-upgrades.log
+sudo apt update && sudo apt upgrade        # upgrade manually at any time
+```
+
 ## Installation
 
-1. Download the latest SirrOS image from the [official website](https://sirr-os.github.io/).
-2. Flash it to your device's eMMC or an SD card with `dd` or Etcher.
-3. Boot the device and follow the two-boot method.
-4. **Set the date and time** in Settings > System > Date & Time. DNSCrypt needs a correct clock.
-5. **Restart DNSCrypt-proxy**: `sudo systemctl restart dnscrypt-proxy`, then check with `ping debian.org`.
-6. Enjoy a privacy-centered mobile experience.
+1. Download the latest SirrOS image and its `.sha256` file from the [official website](https://sirr-os.github.io/). Images are hosted on GoFile because they are larger than GitHub's 2 GB release limit.
+2. Verify the download: `sha256sum -c <image>.sha256`. Signed checksums on GitHub Releases are on the roadmap.
+3. Flash it to your device's eMMC or an SD card with `dd` or Etcher.
+4. Boot the device and follow the two-boot method.
+5. **Set the date and time** in Settings > System > Date & Time. DNSCrypt needs a correct clock.
+6. **Restart DNSCrypt-proxy**: `sudo systemctl restart dnscrypt-proxy`, then check with `ping debian.org`.
+7. Enjoy a privacy-centered mobile experience.
 
 ## Roadmap
 
@@ -87,11 +108,12 @@ Always check the fingerprint before trusting the key.
 - [x] [AT command manager](https://github.com/Sirr-OS/sirrat)
 - [x] [Duress PIN support in Phosh](https://github.com/Sirr-OS/phosh-pam-duress/)
 - [x] Signed SirrOS apt repository
+- [x] Automatic security updates (`unattended-upgrades`)
+- [x] HTTPS for all Debian package sources
 
 ### In Progress
 
-- [ ] Signed image releases (checksums signed with the SirrOS key)
-- [ ] Automatic security updates (`unattended-upgrades`)
+- [ ] Signed image releases (SHA256SUMS signed with the SirrOS key, published on GitHub Releases)
 - [ ] Hardened default system settings (sysctl, AppArmor)
 - [ ] Authenticated time sync (NTS)
 - [ ] Browser hardening profiles

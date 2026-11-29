@@ -1,0 +1,5 @@
+// Enable the daily apt timers: refresh package lists, run
+// unattended-upgrades, and clean the package cache every 7 days.
+APT::Periodic::Update-Package-Lists "1";
+APT::Periodic::Unattended-Upgrade "1";
+APT::Periodic::AutocleanInterval "7";

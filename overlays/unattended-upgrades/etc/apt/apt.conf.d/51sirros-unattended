@@ -1,0 +1,38 @@
+// sirrOS unattended-upgrades policy.
+//
+// Codenames are hardcoded on purpose: sirrOS replaces os-release with
+// VERSION_CODENAME=gin, so ${distro_codename} would expand to "gin" and
+// the stock Debian patterns would never match. Update "trixie" here when
+// the base Debian release changes.
+
+// Drop the patterns from 50unattended-upgrades (they rely on
+// ${distro_codename}) and use only the list below.
+#clear Unattended-Upgrade::Origins-Pattern;
+
+Unattended-Upgrade::Origins-Pattern {
+        // Debian security updates
+        "origin=Debian,codename=trixie-security,label=Debian-Security";
+        // Debian point releases (main archive)
+        "origin=Debian,codename=trixie,label=Debian";
+        // Mobian device and phone stack packages
+        "origin=Mobian";
+        // sirrOS signed repository (sirrat, sirrluks, privacy-conf, ...)
+        "origin=sirrOS";
+};
+
+// Never reboot on its own: the root filesystem is LUKS encrypted, so an
+// unattended reboot would leave the phone waiting for the passphrase.
+Unattended-Upgrade::Automatic-Reboot "false";
+
+// Only upgrade while charging, so a dpkg run is never cut off by an
+// empty battery.
+Unattended-Upgrade::OnlyOnACPower "true";
+
+// Upgrade in small steps so an interruption leaves fewer packages
+// half-configured, and repair an interrupted dpkg run first.
+Unattended-Upgrade::MinimalSteps "true";
+Unattended-Upgrade::AutoFixInterruptedDpkg "true";
+
+// Remove kernels and dependencies that upgrades leave unused.
+Unattended-Upgrade::Remove-Unused-Kernel-Packages "true";
+Unattended-Upgrade::Remove-New-Unused-Dependencies "true";

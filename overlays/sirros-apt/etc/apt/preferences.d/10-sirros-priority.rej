@@ -1,0 +1,10 @@
+--- overlays/sirros-apt/etc/apt/preferences.d/10-sirros-priority	2026-11-29 17:08:47.915136049 +0000
++++ overlays/sirros-apt/etc/apt/preferences.d/10-sirros-priority	2026-11-29 17:08:48.107989993 +0000
+@@ -1,3 +1,6 @@
+-Package: *
++# Prefer the sirrOS repository only for sirrOS's own packages.
++# Every other package keeps the default priority, so the sirrOS repo
++# cannot silently shadow Debian or Mobian packages.
++Package: sirrat sirrluks phosh-pam-duress privacy-conf plymouth-theme-sirros sirros-theme
+ Pin: release o=sirrOS
+ Pin-Priority: 800
