@@ -162,7 +162,7 @@ actions:
   # Applied after the packages so chrony.conf replaces the Debian default
   # (unauthenticated NTP pool and DHCP-provided servers).
   - action: overlay
-    description: Authenticated time (NTS servers, dnscrypt-proxy after time sync, hourly clock save)
+    description: Authenticated time (NTS servers, dnscrypt-proxy ordered after time sync)
     source: overlays/nts-time/
     destination: /
 
@@ -174,9 +174,12 @@ actions:
       chmod 0755 /usr/local/sbin/sirros-nts-hosts /usr/local/sbin/sirros-dnscrypt-after-sync
       # Keep the plaintext NTP client from coming back with a later install.
       systemctl mask systemd-timesyncd.service
-      systemctl enable chrony.service fake-hwclock.service \
-        sirros-dnscrypt-after-sync.service \
-        sirros-fake-hwclock-save.timer sirros-nts-hosts.timer
+      # fake-hwclock ships fake-hwclock-load.service (boot),
+      # fake-hwclock-save.service (shutdown) and fake-hwclock-save.timer
+      # (periodic save); fake-hwclock.service itself is masked on purpose.
+      systemctl enable chrony.service \
+        fake-hwclock-load.service fake-hwclock-save.service fake-hwclock-save.timer \
+        sirros-dnscrypt-after-sync.service sirros-nts-hosts.timer
       # Resolve the NTS servers with the build host's DNS. Fails the build
       # if none of them resolves.
       /usr/local/sbin/sirros-nts-hosts
