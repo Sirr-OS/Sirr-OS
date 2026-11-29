@@ -1,0 +1,20 @@
+#!/bin/sh
+# When a network connection comes up, check that dnscrypt-proxy answers.
+# If dnscrypt-proxy started while there was no network (or with a wrong
+# clock), it can keep running with no usable resolver. Restarting it makes
+# it fetch the resolver list and certificates again. This replaces the
+# manual "systemctl restart dnscrypt-proxy" step.
+[ "$2" = "up" ] || exit 0
+[ "$1" = "lo" ] && exit 0
+
+# Run in the background: NetworkManager waits for dispatcher scripts.
+(
+    # Give DHCP, routes and chrony a moment to settle.
+    sleep 10
+    # Goes to dnscrypt-proxy through /etc/resolv.conf (not in /etc/hosts).
+    if ! timeout 15 getent ahosts debian.org >/dev/null 2>&1; then
+        logger -t sirros-dnscrypt-check "no DNS answer after $1 came up, restarting dnscrypt-proxy"
+        systemctl try-restart dnscrypt-proxy.service
+    fi
+) </dev/null >/dev/null 2>&1 &
+exit 0

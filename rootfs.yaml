@@ -171,7 +171,8 @@ actions:
     chroot: true
     command: |
       set -e
-      chmod 0755 /usr/local/sbin/sirros-nts-hosts /usr/local/sbin/sirros-dnscrypt-after-sync
+      chmod 0755 /usr/local/sbin/sirros-nts-hosts /usr/local/sbin/sirros-dnscrypt-after-sync \
+        /etc/NetworkManager/dispatcher.d/90-sirros-dnscrypt-check
       # Keep the plaintext NTP client from coming back with a later install.
       systemctl mask systemd-timesyncd.service
       # fake-hwclock ships fake-hwclock-load.service (boot),
@@ -185,6 +186,38 @@ actions:
       /usr/local/sbin/sirros-nts-hosts
       # First boot starts at the build time at the latest, never at 1970.
       fake-hwclock save force
+
+  # The dnscrypt-proxy settings (resolvers, cache paths, bootstrap) live in
+  # the privacy-conf package. This only pre-fills the resolver list cache,
+  # which needs network access at build time.
+  - action: run
+    description: Pre-fill the dnscrypt-proxy resolver cache (minisign verified)
+    chroot: true
+    command: |
+      set -e
+      conf=/etc/dnscrypt-proxy/dnscrypt-proxy.toml
+      cache=/var/cache/dnscrypt-proxy
+      key=RWQf6LRCGA9i53mlYecO4IzT51TGPpvWucNSCh1CBM0QTaLn73Y7GFO3
+      # Without cached lists, dnscrypt-proxy needs plaintext bootstrap DNS
+      # to download them at boot and exits if that fails, which some
+      # networks cause. The configured servers' stamps include their IPs,
+      # so with a cache no plaintext lookup is needed.
+      if ! grep -Eq "^ *cache_file *= *'$cache/public-resolvers.md'" "$conf"; then
+        echo "dnscrypt-proxy cache_file is not in $cache: update privacy-conf" >&2
+        exit 1
+      fi
+      # Same key as minisign_key in the toml.
+      grep -q "minisign_key = '$key'" "$conf"
+      install -d -o dnscrypt -g dnscrypt -m 0750 "$cache"
+      apt-get install -y --no-install-recommends minisign
+      for f in public-resolvers relays; do
+        wget -q -O "$cache/$f.md" "https://download.dnscrypt.info/resolvers-list/v3/$f.md"
+        wget -q -O "$cache/$f.md.minisig" "https://download.dnscrypt.info/resolvers-list/v3/$f.md.minisig"
+        # Fails the build if a list does not carry a valid signature.
+        minisign -V -q -P "$key" -m "$cache/$f.md"
+      done
+      apt-get purge -y minisign
+      chown dnscrypt:dnscrypt "$cache"/*
 
   - action: recipe
     recipe: include/packages-sirros.yaml
