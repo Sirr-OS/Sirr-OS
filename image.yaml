@@ -143,3 +143,24 @@ actions:
       image: {{ $image }}
       bootstart: {{ $bootstart }}
       miniramfs: {{ $miniramfs }}
+
+  # The bootloader step above generated extlinux.conf with u-boot-update.
+  # Fail the build if a boot entry still has a serial console, so a change in
+  # the Mobian device package can never bring the UART console back silently.
+  - action: run
+    description: Check that no boot entry uses the serial console
+    chroot: true
+    command: |
+      set -e
+      conf=/boot/extlinux/extlinux.conf
+      grep -Eq '^[[:space:]]*append[[:space:]]' "$conf"
+      if grep -E '^[[:space:]]*append[[:space:]]' "$conf" | grep -Eq '(^|[[:space:]])(console=tty[A-Za-z]|earlycon)'; then
+        echo "$conf still has a serial console:" >&2
+        grep -E '^[[:space:]]*append[[:space:]]' "$conf" >&2
+        exit 1
+      fi
+      if grep -E '^[[:space:]]*append[[:space:]]' "$conf" | grep -vq 'console=tty0'; then
+        echo "$conf has a boot entry without console=tty0 (see /etc/u-boot-menu/conf.d/zz-sirros-no-serial-console.conf):" >&2
+        grep -E '^[[:space:]]*append[[:space:]]' "$conf" >&2
+        exit 1
+      fi

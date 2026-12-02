@@ -13,6 +13,7 @@
 - **Signed package repository**: SirrOS packages are delivered from a GPG-signed apt repository. The repository is pinned only for SirrOS's own packages, so it can never replace Debian or Mobian packages.
 - **Automatic security updates**: `unattended-upgrades` installs Debian security, Debian, Mobian and SirrOS updates every day, over HTTPS, only while the phone is charging.
 - **Authenticated time**: `chrony` syncs the clock only from NTS servers (cryptographically authenticated NTP), so nobody on the network can move your clock. `fake-hwclock` keeps the last known time after a battery drain, and DNSCrypt waits for the correct time, so there is nothing to fix by hand.
+- **No serial console**: the kernel console and the login prompt on the UART (headphone jack serial port) are disabled, so a serial cable gives no boot log and no login. For a hardware cut as well, set privacy switch 6 to ON.
 
 ## Included Tools
 
@@ -130,6 +131,7 @@ chronyc -N authdata         # NTS status of each server
 - [x] Automatic security updates (`unattended-upgrades`)
 - [x] HTTPS for all Debian package sources
 - [x] Authenticated time sync (NTS)
+- [x] UART serial console disabled
 
 ### In Progress
 

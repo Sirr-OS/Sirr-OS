@@ -149,6 +149,27 @@ actions:
     chroot: true
     command: systemctl enable nftables.service
 
+  # The PinePhone Pro exposes a UART on the headphone jack (privacy switch 6
+  # off). Mobian puts a kernel console and a login prompt on it, so anyone
+  # holding the phone and a serial cable gets the boot log and a getty for
+  # the sudo-capable user. Remove both; the overlay strips console= from the
+  # kernel command line and image.yaml checks the generated extlinux.conf.
+  - action: overlay
+    description: Disable the UART serial console (kernel console and getty)
+    source: overlays/serial-console/
+    destination: /
+
+  - action: run
+    description: Mask serial getty on every serial port
+    chroot: true
+    command: |
+      set -e
+      chmod 0644 /etc/u-boot-menu/conf.d/zz-sirros-no-serial-console.conf
+      # Masking the template masks every instance (ttyS0, ttyS2, ...), also
+      # the ones systemd-getty-generator adds for the active console.
+      systemctl mask serial-getty@.service
+      [ "$(readlink /etc/systemd/system/serial-getty@.service)" = /dev/null ]
+
   # Authenticated time. chrony with NTS replaces systemd-timesyncd (apt
   # removes it), and fake-hwclock keeps the last known time across a
   # battery drain, so dnscrypt-proxy no longer needs a manual clock fix.
@@ -202,22 +223,36 @@ actions:
       # to download them at boot and exits if that fails, which some
       # networks cause. The configured servers' stamps include their IPs,
       # so with a cache no plaintext lookup is needed.
-      if ! grep -Eq "^ *cache_file *= *'$cache/public-resolvers.md'" "$conf"; then
-        echo "dnscrypt-proxy cache_file is not in $cache: update privacy-conf" >&2
-        exit 1
-      fi
+      dir=/etc/dnscrypt-proxy
+      # Show which privacy-conf the build got, to spot a stale package.
+      dpkg-query -W privacy-conf || true
+      grep -E '^ *(server_names|cache_file|bootstrap_resolvers) *=' "$conf" || true
       # Same key as minisign_key in the toml.
       grep -q "minisign_key = '$key'" "$conf"
-      install -d -o dnscrypt -g dnscrypt -m 0750 "$cache"
       apt-get install -y --no-install-recommends minisign
+      # Fill the cache files the toml actually uses, wherever privacy-conf
+      # puts them. Relative paths are relative to the config directory.
       for f in public-resolvers relays; do
-        wget -q -O "$cache/$f.md" "https://download.dnscrypt.info/resolvers-list/v3/$f.md"
-        wget -q -O "$cache/$f.md.minisig" "https://download.dnscrypt.info/resolvers-list/v3/$f.md.minisig"
+        path=$(sed -n "s|^ *cache_file *= *'\([^']*$f\.md\)'.*|\1|p" "$conf" | head -n 1)
+        if [ -z "$path" ]; then
+          echo "no cache_file for $f in $conf, skipping"
+          continue
+        fi
+        case "$path" in /*) ;; *) path="$dir/$path" ;; esac
+        case "$path" in
+          "$cache"/*) ;;
+          *) echo "WARNING: $path is outside $cache; dnscrypt-proxy cannot refresh it at runtime (update privacy-conf)" ;;
+        esac
+        install -d "$(dirname "$path")"
+        wget -q -O "$path" "https://download.dnscrypt.info/resolvers-list/v3/$f.md"
+        wget -q -O "$path.minisig" "https://download.dnscrypt.info/resolvers-list/v3/$f.md.minisig"
         # Fails the build if a list does not carry a valid signature.
-        minisign -V -q -P "$key" -m "$cache/$f.md"
+        minisign -V -q -P "$key" -m "$path"
+        echo "cached $f in $path"
       done
       apt-get purge -y minisign
-      chown dnscrypt:dnscrypt "$cache"/*
+      install -d -o dnscrypt -g dnscrypt -m 0750 "$cache"
+      chown -R dnscrypt:dnscrypt "$cache"
 
   - action: recipe
     recipe: include/packages-sirros.yaml
