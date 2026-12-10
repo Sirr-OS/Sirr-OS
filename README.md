@@ -14,6 +14,7 @@
 - **Automatic security updates**: `unattended-upgrades` installs Debian security, Debian, Mobian and SirrOS updates every day, over HTTPS, only while the phone is charging.
 - **Authenticated time**: `chrony` syncs the clock only from NTS servers (cryptographically authenticated NTP), so nobody on the network can move your clock. `fake-hwclock` keeps the last known time after a battery drain, and DNSCrypt waits for the correct time, so there is nothing to fix by hand.
 - **No serial console**: the kernel console and the login prompt on the UART (headphone jack serial port) are disabled, so a serial cable gives no boot log and no login. For a hardware cut as well, set privacy switch 6 to ON.
+- **Hardened kernel**: sysctl settings hide kernel pointers and logs, block unprivileged BPF, perf, io_uring and cross-app ptrace, and ignore ICMP redirects. Boot parameters zero memory on allocation and free, separate slab caches, randomize the kernel stack and enable kernel lockdown (`confidentiality`) when the kernel supports it. User namespaces stay on for the Flatpak and browser sandboxes.
 
 ## Included Tools
 
@@ -132,11 +133,12 @@ chronyc -N authdata         # NTS status of each server
 - [x] HTTPS for all Debian package sources
 - [x] Authenticated time sync (NTS)
 - [x] UART serial console disabled
+- [x] Kernel hardening (sysctl and boot parameters)
 
 ### In Progress
 
 - [ ] Signed image releases (SHA256SUMS signed with the SirrOS key, published on GitHub Releases)
-- [ ] Hardened default system settings (sysctl, AppArmor)
+- [ ] AppArmor enforced by default
 - [ ] Browser hardening profiles
 - [ ] GUI helper for DNSCrypt-proxy status
 - [ ] SirrOS hardened kernel builds

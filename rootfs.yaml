@@ -170,6 +170,30 @@ actions:
       systemctl mask serial-getty@.service
       [ "$(readlink /etc/systemd/system/serial-getty@.service)" = /dev/null ]
 
+  # Kernel hardening: sysctl settings (pointer and log leaks, unprivileged
+  # BPF, perf, io_uring, ptrace, redirects) and boot parameters (memory
+  # zeroing, slab separation, stack randomization, lockdown). User namespaces
+  # stay enabled for the Flatpak and browser sandboxes. image.yaml checks the
+  # generated extlinux.conf.
+  - action: overlay
+    description: Kernel hardening (sysctl and kernel command line)
+    source: overlays/kernel-hardening/
+    destination: /
+
+  - action: run
+    description: Set permissions of the kernel hardening files
+    chroot: true
+    command: |
+      set -e
+      chmod 0644 /etc/sysctl.d/99-sirros-hardening.conf \
+        /etc/u-boot-menu/conf.d/zz-sirros-kernel-hardening.conf
+      # Catch a typo early: every active line must be "key = value".
+      if grep -Ev '^[[:space:]]*(#|$)' /etc/sysctl.d/99-sirros-hardening.conf \
+          | grep -Ev '^-?[a-z0-9_.]+ = [0-9]+$'; then
+        echo "bad line in /etc/sysctl.d/99-sirros-hardening.conf" >&2
+        exit 1
+      fi
+
   # Authenticated time. chrony with NTS replaces systemd-timesyncd (apt
   # removes it), and fake-hwclock keeps the last known time across a
   # battery drain, so dnscrypt-proxy no longer needs a manual clock fix.
