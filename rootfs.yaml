@@ -276,5 +276,15 @@ actions:
     source: overlays/unattended-upgrades/
     destination: /
 
+  - action: overlay
+    description: Install sirr-upgrade (manual full upgrade that keeps sirrOS config files)
+    source: overlays/sirr-upgrade/
+    destination: /
+
+  - action: run
+    description: Make sirr-upgrade executable
+    chroot: true
+    command: chmod 0755 /usr/local/sbin/sirr-upgrade
+
   - action: pack
     file: {{ $rootfs }}

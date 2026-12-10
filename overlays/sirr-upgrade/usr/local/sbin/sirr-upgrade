@@ -1,0 +1,170 @@
+#!/bin/bash
+# sirr-upgrade: upgrade the whole system in one safe step.
+#
+# What it does on top of a plain apt full-upgrade:
+#  - Local changes to config files are always kept (--force-confold), so an
+#    upgrade never silently drops the sirrOS hardening in /etc.
+#  - Waits for unattended-upgrades or any other apt run instead of failing
+#    on the dpkg lock.
+#  - Asks before removing packages, unless --yes is given.
+#  - Refuses to start on a low battery that is not charging, since an
+#    interrupted dpkg run can leave the phone unbootable.
+#  - Upgrades Flatpak apps when Flatpak is installed.
+#
+# Usage: sudo sirr-upgrade [--yes] [--force] [--no-flatpak]
+
+set -euo pipefail
+
+readonly LOCK_TIMEOUT=300
+readonly MIN_BATTERY=30
+
+assume_yes=0
+force=0
+do_flatpak=1
+
+usage() {
+    cat <<USAGE
+Usage: sirr-upgrade [options]
+
+  -y, --yes         Do not ask before removing packages.
+  -f, --force       Upgrade even on a low battery that is not charging.
+      --no-flatpak  Skip Flatpak updates.
+  -h, --help        Show this help.
+USAGE
+}
+
+while [ $# -gt 0 ]; do
+    case "$1" in
+        -y|--yes) assume_yes=1 ;;
+        -f|--force) force=1 ;;
+        --no-flatpak) do_flatpak=0 ;;
+        -h|--help) usage; exit 0 ;;
+        *) echo "sirr-upgrade: unknown option: $1" >&2; usage >&2; exit 2 ;;
+    esac
+    shift
+done
+
+if [ "$(id -u)" -ne 0 ]; then
+    echo "sirr-upgrade: must be run as root (try: sudo sirr-upgrade)" >&2
+    exit 1
+fi
+
+DEBIAN_FRONTEND="noninteractive"
+DEBIAN_PRIORITY="critical"
+DEBCONF_NOWARNINGS="yes"
+# apt-listchanges is installed with unattended-upgrades; keep it from
+# opening a pager and blocking the upgrade.
+APT_LISTCHANGES_FRONTEND="none"
+export DEBIAN_FRONTEND DEBIAN_PRIORITY DEBCONF_NOWARNINGS APT_LISTCHANGES_FRONTEND
+
+# Options shared by every apt-get and dpkg call.
+APT_OPTS=(
+    -o "DPkg::Lock::Timeout=${LOCK_TIMEOUT}"
+    -o "Dpkg::Options::=--force-confdef"
+    -o "Dpkg::Options::=--force-confold"
+)
+
+log() {
+    printf '\n==> %s\n' "$*"
+}
+
+warn() {
+    printf 'sirr-upgrade: %s\n' "$*" >&2
+}
+
+# Return 0 when it is safe to run dpkg on the current power source.
+power_ok() {
+    local supply type status capacity
+    local on_ac=0 have_battery=0 low=0
+
+    for supply in /sys/class/power_supply/*; do
+        [ -r "$supply/type" ] || continue
+        type=$(cat "$supply/type")
+        case "$type" in
+            Mains|USB|USB_C|USB_PD|USB_DCP|USB_CDP)
+                if [ "$(cat "$supply/online" 2>/dev/null || echo 0)" = "1" ]; then
+                    on_ac=1
+                fi
+                ;;
+            Battery)
+                have_battery=1
+                status=$(cat "$supply/status" 2>/dev/null || echo Unknown)
+                capacity=$(cat "$supply/capacity" 2>/dev/null || echo 100)
+                case "$status" in
+                    Charging|Full) on_ac=1 ;;
+                esac
+                if [ "$capacity" -lt "$MIN_BATTERY" ]; then
+                    low=1
+                    BATTERY_LEVEL=$capacity
+                fi
+                ;;
+        esac
+    done
+
+    [ "$have_battery" -eq 0 ] && return 0
+    [ "$on_ac" -eq 1 ] && return 0
+    [ "$low" -eq 0 ]
+}
+
+BATTERY_LEVEL=""
+if [ "$force" -eq 0 ] && ! power_ok; then
+    warn "battery at ${BATTERY_LEVEL}% and not charging."
+    warn "Plug in the charger, or run again with --force."
+    exit 1
+fi
+
+log "Refreshing package lists"
+if ! apt-get "${APT_OPTS[@]}" update; then
+    warn "failed to refresh package lists, continuing with the cached ones"
+fi
+
+log "Finishing any interrupted upgrade"
+if ! dpkg --force-confdef --force-confold --configure -a; then
+    warn "failed to finish an interrupted upgrade"
+fi
+
+# Without --yes, apt asks before any change it needs to fix dependencies,
+# since that can also remove packages.
+yes_opt=()
+[ "$assume_yes" -eq 1 ] && yes_opt=(-y)
+
+log "Repairing broken dependencies"
+if ! apt-get "${APT_OPTS[@]}" "${yes_opt[@]}" --fix-broken install; then
+    warn "failed to repair broken dependencies"
+fi
+
+# Look at what the upgrade would remove before running it for real.
+removals=$(apt-get "${APT_OPTS[@]}" -s full-upgrade | awk '/^Remv /{print $2}')
+if [ -n "$removals" ] && [ "$assume_yes" -eq 0 ]; then
+    echo
+    echo "The upgrade will REMOVE these packages:"
+    sed 's/^/  /' <<<"$removals"
+    if [ ! -t 0 ]; then
+        warn "not running on a terminal; run again with --yes to accept the removals."
+        exit 1
+    fi
+    read -r -p "Continue? [y/N] " answer
+    case "$answer" in
+        y|Y|yes|YES) ;;
+        *) echo "Aborted, nothing was changed."; exit 1 ;;
+    esac
+fi
+
+log "Upgrading packages"
+apt-get "${APT_OPTS[@]}" -y --fix-missing full-upgrade
+
+if [ "$do_flatpak" -eq 1 ] && [ -x /usr/bin/flatpak ]; then
+    log "Upgrading Flatpak apps"
+    flatpak update --assumeyes --noninteractive
+    log "Removing unused Flatpak runtimes"
+    flatpak uninstall --unused --assumeyes --noninteractive
+fi
+
+log "Upgrade finished"
+if [ -f /run/reboot-required ]; then
+    echo "A reboot is required to finish the upgrade."
+    echo "You will be asked for the disk encryption passphrase on the next boot."
+    if [ -r /run/reboot-required.pkgs ]; then
+        echo "Requested by: $(sort -u /run/reboot-required.pkgs | tr '\n' ' ')"
+    fi
+fi
