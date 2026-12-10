@@ -1,5 +1,7 @@
 # SirrOS
+
 [![Open Source Love](https://badges.frapsoft.com/os/v1/open-source.svg?v=102)](https://github.com/commander-z3r0?tab=repositories)
+[![Build and Release SirrOS Phosh (Encrypted LUKS)](https://github.com/Sirr-OS/Sirr-OS/actions/workflows/release-encrypted-phosh.yml/badge.svg?branch=main)](https://github.com/Sirr-OS/Sirr-OS/actions/workflows/release-encrypted-phosh.yml)
 
 **[SirrOS](https://sirr-os.github.io/)** is a privacy-focused Linux distribution for mobile devices, based on Mobian (Debian 13 "trixie"). *Sirr* means "secret" in Arabic. SirrOS hardens Mobian out of the box and adds tools for secure, anonymous communication, aimed at activists, journalists, privacy advocates and anyone who wants control over their phone.
 
