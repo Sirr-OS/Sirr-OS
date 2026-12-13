@@ -300,6 +300,66 @@ actions:
     source: overlays/unattended-upgrades/
     destination: /
 
+  # AppArmor userspace. The Mobian kernel already enables the AppArmor LSM,
+  # but without the apparmor package no profile is ever loaded. Only the
+  # profiles that Debian ships are used, each in the mode its package ships
+  # it in. chrony and tor bring their own profiles (usr.sbin.chronyd and
+  # system_tor), which the build requires in enforce mode. No sirrOS
+  # profiles yet. Installed after chrony and tor so their profiles exist.
+  - action: apt
+    description: Install AppArmor and the Debian profiles
+    recommends: false
+    packages:
+      - apparmor
+      - apparmor-utils
+      - apparmor-profiles
+      - apparmor-profiles-extra
+
+  - action: run
+    description: Enable AppArmor and check the Debian chrony and tor profiles
+    chroot: true
+    command: |
+      set -e
+      systemctl enable apparmor.service
+      # Profiles that must be present, enabled and in enforce mode.
+      for p in usr.sbin.chronyd system_tor; do
+        f=/etc/apparmor.d/$p
+        if [ ! -f "$f" ]; then
+          echo "AppArmor profile $f is missing" >&2
+          exit 1
+        fi
+        if [ -e "/etc/apparmor.d/disable/$p" ]; then
+          echo "AppArmor profile $p is disabled" >&2
+          exit 1
+        fi
+        if [ -e "/etc/apparmor.d/force-complain/$p" ] || grep -Eq 'flags=\([^)]*complain' "$f"; then
+          echo "AppArmor profile $p is not in enforce mode" >&2
+          exit 1
+        fi
+        # Parse only: no kernel load and no cache, works inside the chroot.
+        if ! apparmor_parser -Q -K -T "$f"; then
+          echo "AppArmor profile $p does not compile" >&2
+          exit 1
+        fi
+        echo "AppArmor profile $p: enforce"
+      done
+      # The system tor service must ask systemd for the system_tor profile.
+      if ! grep -rqs 'AppArmorProfile=-\?system_tor' /usr/lib/systemd/system/tor@*.service /lib/systemd/system/tor@*.service; then
+        echo "WARNING: tor@default.service does not set AppArmorProfile=system_tor"
+      fi
+      # Report every other profile that does not compile, without failing:
+      # those come from Debian and are outside sirrOS control.
+      bad=0
+      for f in /etc/apparmor.d/*; do
+        [ -f "$f" ] || continue
+        case "$f" in *.dpkg-*|*~) continue ;; esac
+        if ! apparmor_parser -Q -K -T "$f" >/dev/null 2>&1; then
+          echo "WARNING: AppArmor profile $f does not compile"
+          bad=$((bad + 1))
+        fi
+      done
+      echo "AppArmor: $(ls /etc/apparmor.d | wc -l) entries in /etc/apparmor.d, $bad with parse warnings"
+
   - action: overlay
     description: Install sirr-upgrade (manual full upgrade that keeps sirrOS config files)
     source: overlays/sirr-upgrade/
